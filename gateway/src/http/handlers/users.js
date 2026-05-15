@@ -2,7 +2,6 @@ import axios from 'axios';
 import { getRoutingInfo, routeRequest } from '../../router.js';
 import { handleProxyError } from '../../services/proxy.js';
 import { logGateway } from '../../utils/log.js';
-import { trackUser, untrackUser } from '../../state/trackedUsers.js';
 
 export async function handleCreateUser(req, res) {
   const { email } = req.body;
@@ -20,7 +19,6 @@ export async function handleCreateUser(req, res) {
 
   try {
     const response = await axios.post(`${target.url}/users`, req.body);
-    trackUser(email);
     return res.json({
       ...response.data,
       routedTo: target.name,
@@ -65,7 +63,6 @@ export async function handleDeleteUser(req, res) {
 
   try {
     const response = await axios.delete(`${target.url}/users/${encodeURIComponent(email)}`);
-    untrackUser(email);
     return res.json({
       ...response.data,
       routedTo: target.name,
@@ -75,4 +72,3 @@ export async function handleDeleteUser(req, res) {
     return handleProxyError(res, target.name, routing, error);
   }
 }
-
