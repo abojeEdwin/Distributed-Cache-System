@@ -1,0 +1,165 @@
+version: '3.8'
+
+networks:
+  hashing-network:
+    driver: bridge
+
+volumes:
+  pgdata1:
+  pgdata2:
+  pgdata3:
+
+services:
+  postgres_db1:
+    image: postgres:14-alpine
+    container_name: postgres_db1
+    environment:
+      POSTGRES_DB: app1_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata1:/var/lib/postgresql/data
+    networks:
+      - hashing-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app1_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres_db2:
+    image: postgres:14-alpine
+    container_name: postgres_db2
+    environment:
+      POSTGRES_DB: app2_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata2:/var/lib/postgresql/data
+    networks:
+      - hashing-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app2_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres_db3:
+    image: postgres:14-alpine
+    container_name: postgres_db3
+    environment:
+      POSTGRES_DB: app3_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5435:5432"
+    volumes:
+      - pgdata3:/var/lib/postgresql/data
+    networks:
+      - hashing-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app3_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app1:
+    image: node:18-alpine
+    container_name: app1
+    working_dir: /usr/src/app
+    volumes:
+      - ./app1:/usr/src/app
+    command: sh -c "npm install && npm start"
+    environment:
+      PORT: 3001
+      DB_HOST: postgres_db1
+      DB_PORT: 5432
+      DB_NAME: app1_db
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      APP_NAME: App-1
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres_db1:
+        condition: service_healthy
+    networks:
+      - hashing-network
+
+  app2:
+    image: node:18-alpine
+    container_name: app2
+    working_dir: /usr/src/app
+    volumes:
+      - ./app2:/usr/src/app
+    command: sh -c "npm install && npm start"
+    environment:
+      PORT: 3002
+      DB_HOST: postgres_db2
+      DB_PORT: 5432
+      DB_NAME: app2_db
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      APP_NAME: App-2
+    ports:
+      - "3002:3002"
+    depends_on:
+      postgres_db2:
+        condition: service_healthy
+    networks:
+      - hashing-network
+
+  app3:
+    image: node:18-alpine
+    container_name: app3
+    working_dir: /usr/src/app
+    volumes:
+      - ./app3:/usr/src/app
+    command: sh -c "npm install && npm start"
+    environment:
+      PORT: 3003
+      DB_HOST: postgres_db3
+      DB_PORT: 5432
+      DB_NAME: app3_db
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      APP_NAME: App-3
+    ports:
+      - "3003:3003"
+    depends_on:
+      postgres_db3:
+        condition: service_healthy
+    networks:
+      - hashing-network
+
+  gateway:
+    image: node:18-alpine
+    container_name: gateway
+    working_dir: /usr/src/app
+    volumes:
+      - ./gateway:/usr/src/app
+    command: sh -c "npm install && npm start"
+    environment:
+      PORT: 3000
+      APP1_URL: http://app1:3001
+      APP2_URL: http://app2:3002
+      APP3_URL: http://app3:3003
+      # Virtual nodes per app for a more even consistent-hash distribution.
+      VNODE_REPLICAS: 100
+      # Size of the hash ring (hash space). Should be comfortably larger than total vnodes.
+      RING_SIZE: 3600
+    ports:
+      - "3000:3000"
+    depends_on:
+      app1:
+        condition: service_started
+      app2:
+        condition: service_started
+      app3:
+        condition: service_started
+    networks:
+      - hashing-network
